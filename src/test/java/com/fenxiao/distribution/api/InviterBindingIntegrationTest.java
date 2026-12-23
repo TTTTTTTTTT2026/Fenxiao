@@ -48,6 +48,25 @@ class InviterBindingIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired LinkyVerificationAttemptRepository linkyAttempts;
 
+    @Test void restrictedUsersCanBindThemselvesButCannotAssistOnEitherPlatform() throws Exception {
+        var inviter = user(null);
+        var invitee = user(inviter);
+        for (var user : java.util.List.of(inviter, invitee))
+            jdbc.update("INSERT INTO inviter_restriction VALUES (?,true,1,1,CURRENT_TIMESTAMP)", user.getUserId());
+        verifyTimo(inviter);
+        verifyLinky(inviter);
+        var token = sessions.issue(inviter.getUserId()).accessToken();
+        for (String app : java.util.List.of("TIMO", "LINKY")) {
+            assertThat(progress.get(inviter.getUserId(), app, 0, 20).items().getFirst().canBind()).isFalse();
+            submit(inviter, invitee, token, app, app.equals("TIMO") ? timoId(invitee) : linkyId(invitee))
+                    .andExpect(status().isForbidden());
+        }
+        verifyTimo(invitee);
+        verifyLinky(invitee);
+        assertThat(progress.countVerified(inviter.getUserId(), "TIMO")).isOne();
+        assertThat(progress.countVerified(inviter.getUserId(), "LINKY")).isOne();
+    }
+
     @Test void timoSubmissionUsesInviteeIdentityAndTheNormalVerificationFlow() throws Exception {
         var inviter = user(null);
         verifyTimo(inviter);

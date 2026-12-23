@@ -33,6 +33,20 @@ class WithdrawRequestServiceTest {
     @Autowired
     private WithdrawRequestService withdrawRequestService;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void restrictingInvitationsPreservesNormalWithdrawalEligibility() {
+        long userId = 61020L;
+        distributionBindingService.createProfile(userId, "ID", "id", null);
+        jdbc.update("INSERT INTO inviter_restriction VALUES (?,true,1,1,CURRENT_TIMESTAMP)", userId);
+        rewardRecordRepository.save(makeAvailableReward("restricted-fixture", userId, 1, "1200.000000"));
+        var request = withdrawRequestService.createRequest(userId);
+        assertThat(request.getRequestedDiamondAmount()).isEqualByComparingTo("1200.000000");
+        assertThat(request.getRequestStatus()).isEqualTo("PENDING_REVIEW");
+    }
+
     @Test
     void shouldCreateWithdrawRequestFromAvailableRewards() {
         UserDistributionProfile profile = distributionBindingService.createProfile(61001L, "ID", "id", null);

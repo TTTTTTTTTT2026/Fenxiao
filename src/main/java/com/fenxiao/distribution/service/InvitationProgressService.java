@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(readOnly = true)
 public class InvitationProgressService {
+    private final InviterAccessService inviterAccess;
     private final DistributionRelationRepository relations;
     private final UserDistributionProfileRepository profiles;
     private final LinkyAccountBindingRepository linkyBindings;
@@ -36,7 +37,8 @@ public class InvitationProgressService {
     public InvitationProgressService(DistributionRelationRepository relations, UserDistributionProfileRepository profiles,
                                      LinkyAccountBindingRepository linkyBindings,
                                      PlatformAccountBindingRepository platformBindings,
-                                     LinkyVerificationAttemptRepository linkyAttempts) {
+                                     LinkyVerificationAttemptRepository linkyAttempts, InviterAccessService inviterAccess) {
+        this.inviterAccess = inviterAccess;
         this.relations = relations;
         this.profiles = profiles;
         this.linkyBindings = linkyBindings;
@@ -66,7 +68,7 @@ public class InvitationProgressService {
         Map<Long, LinkyVerificationAttempt> attempts = platform.equals("LINKY")
                 ? linkyAttempts.findLatestForUsers(ids).stream()
                     .collect(Collectors.toMap(LinkyVerificationAttempt::getUserId, Function.identity())) : Map.of();
-        boolean canAssist = verified(inviterId, platform);
+        boolean canAssist = !inviterAccess.restricted(inviterId) && verified(inviterId, platform);
         List<InvitationProgressResponse.Item> items = ids.stream().map(id -> {
             UserDistributionProfile user = users.get(id);
             String status = platform.equals("TIMO") ? timoStatus(timo.get(id)) : linkyStatus(linky.get(id));

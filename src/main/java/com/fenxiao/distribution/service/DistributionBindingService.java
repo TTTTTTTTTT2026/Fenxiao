@@ -16,6 +16,7 @@ import java.util.Random;
 @Service
 @Transactional
 public class DistributionBindingService {
+    private final InviterAccessService inviterAccess;
 
     private static final String INVITE_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXY3456789";
     private static final int INVITE_CODE_LENGTH = 8;
@@ -27,7 +28,8 @@ public class DistributionBindingService {
 
     public DistributionBindingService(UserDistributionProfileRepository userProfileRepository,
                                       DistributionRelationRepository relationRepository,
-                                      RelationshipFoundationService relationshipFoundationService) {
+                                      RelationshipFoundationService relationshipFoundationService, InviterAccessService inviterAccess) {
+        this.inviterAccess = inviterAccess;
         this.userProfileRepository = userProfileRepository;
         this.relationRepository = relationRepository;
         this.relationshipFoundationService = relationshipFoundationService;
@@ -72,7 +74,8 @@ public class DistributionBindingService {
         if (inviterId == null) return;
         var inviter = userProfileRepository.findById(inviterId).orElseThrow();
         if (!relationRepository.existsByUserId(profile.getUserId())) {
-            bindInviter(profile.getUserId(), inviter.getInviteCode());
+            // Only an existing application can complete after a restriction. Use its saved inviter.
+            attachInviter(profile, inviter);
             relationshipFoundationService.initializeForRegistration(profile, inviterId, inviter.getInviteCode());
         }
         profile.completePreRegistration(java.time.LocalDateTime.now(java.time.Clock.systemUTC()), claimed);
@@ -100,6 +103,12 @@ public class DistributionBindingService {
             throw new IllegalArgumentException("user cannot bind to self");
         }
 
+        inviterAccess.requireAllowed(inviter.getUserId());
+        return attachInviter(profile, inviter);
+    }
+
+    private DistributionRelation attachInviter(UserDistributionProfile profile, UserDistributionProfile inviter) {
+        Long userId = profile.getUserId();
         DistributionRelation inviterRelation = relationRepository.findByUserId(inviter.getUserId())
                 .orElseThrow(() -> new IllegalStateException("inviter relation not found"));
 
@@ -114,7 +123,6 @@ public class DistributionBindingService {
                 crossCountry
         );
 
-        relationRepository.findByUserId(userId).ifPresent(existing -> relationRepository.delete(existing));
         return relationRepository.save(relation);
     }
 

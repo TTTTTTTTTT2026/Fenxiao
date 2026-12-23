@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, UserPlus } from '@phosphor-icons/react'
 import ConsumerPhoneCountrySelect from './ConsumerPhoneCountrySelect'
 import { getPreRegistrations, getPreRegistrationInput, savePreRegistration, withdrawPreRegistration, type PreRegistrationItem, type PreRegistrationList } from './api'
 import { preRegistrationCopy } from './preRegistrationCopy'
+import { inviterRestrictionNotice } from './inviterAccess'
 import type { ConsumerLocale } from './shared/catalog'
 import { clientPhoneCountries, initialClientCountry, type ClientCountryCode } from './shared/consumerEntryPreferences'
 import { normalizeLocalPhoneNumber } from './shared/legacyFormatting'
@@ -102,9 +103,9 @@ export default function PreRegistrationPage({ session, locale, onLocale, footer 
         <option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="id">Bahasa Indonesia</option><option value="pt">Português</option>
       </select></label></header>
     <a className="prereg-back" href="/account/settings"><ArrowLeft aria-hidden="true" />{words.back}</a>
-    <section className="consumer-commercial-heading"><h1 ref={heading} tabIndex={-1}>{words.title}</h1><span>{words.subtitle}</span></section>
+    <section className="consumer-commercial-heading"><h1 ref={heading} tabIndex={-1}>{words.title}</h1><span>{data?.inviterRestricted ? inviterRestrictionNotice[locale] : words.subtitle}</span></section>
     {!session ? <a className="consumer-primary-link" href="/invite#phone-login">{words.signIn}<ArrowRight /></a> : <>
-      <section className="consumer-settings-card prereg-form-card">
+      {!data?.inviterRestricted && <section className="consumer-settings-card prereg-form-card">
         <form onSubmit={event => void submit(event)}>
           <fieldset disabled={busy}><legend>{words.app}</legend><div className="prereg-tabs">
             {(['TIMO', 'LINKY'] as const).map(code => <button key={code} type="button" aria-pressed={platform === code} className={platform === code ? 'selected' : ''}
@@ -128,7 +129,7 @@ export default function PreRegistrationPage({ session, locale, onLocale, footer 
           </fieldset>
         </form>
         <p className="prereg-note">{words.hint}</p>
-      </section>
+      </section>}
       {error ? <p className="prereg-error" role="alert">{error}</p> : null}
       {result ? <p className="prereg-notice" role="status">{result.status === 'COMPLETED' ? words.completed : words.pending} · {result.maskedPhone}</p> : null}
       <section className="consumer-settings-card prereg-list" aria-labelledby="prereg-list-title">

@@ -1,7 +1,7 @@
 import { request } from './httpClient'
 export type PreRegistrationInput = { countryCode: string; phoneNumber: string; platformCode: 'TIMO' | 'LINKY'; platformUserId: string; revision?: number }
 export type PreRegistrationItem = { id: number; userId: number; countryCode: string; maskedPhone: string; platformCode: 'TIMO' | 'LINKY'; maskedAccount: string; status: string; reasonCode: string; submittedAt: string; expiresAt: string; lastCheckedAt: string | null; attemptCount: number; revision: number; claimed: boolean; canEdit: boolean }
-export type PreRegistrationList = { items: PreRegistrationItem[]; page: number; total: number; hasNext: boolean; canAddTimo: boolean; canAddLinky: boolean }
+export type PreRegistrationList = { inviterRestricted?: boolean; items: PreRegistrationItem[]; page: number; total: number; hasNext: boolean; canAddTimo: boolean; canAddLinky: boolean }
 const preRegistrationPath = (id: number) => `/api/distribution/team/${id}/pre-registrations`
 export function getPreRegistrations(id: number, token: string, page = 0) { return request<PreRegistrationList>(`${preRegistrationPath(id)}?page=${page}&size=20`, { headers: { 'X-Distribution-Token': token } }) }
 export function getPreRegistrationInput(id: number, token: string, application: number) { return request<PreRegistrationInput>(`${preRegistrationPath(id)}/${application}/edit-input`, { headers: { 'X-Distribution-Token': token } }) }
@@ -390,6 +390,7 @@ export type DistributionHomeResponse = {
 }
 
 export type ConsumerWorkspaceResponse = {
+  inviterRestricted?: boolean
   selected: 'TIMO' | 'LINKY' | null
   preferred: 'TIMO' | 'LINKY' | null
   apps: Array<{ code: 'TIMO' | 'LINKY'; verified: boolean; verifiedAt: string | null; earningsReadable?: boolean; earningsAccessGranted?: boolean }>

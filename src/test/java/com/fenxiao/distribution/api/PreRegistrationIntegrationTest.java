@@ -64,6 +64,49 @@ class PreRegistrationIntegrationTest {
     @BeforeEach void resetTime(){clock.current=Instant.now();}
     @AfterEach void resetProvider(){reset(provider);}
 
+    @Test void restrictedInviterCannotReplaceOrCreateApplicationsButPendingClaimsAndChecksContinue() {
+        var owner = inviter("TIMO");
+        long id = owner.getUserId();
+        var first = input("TIMO");
+        var second = input("TIMO");
+        var app = create(owner, first);
+        var another = create(owner, second);
+        jdbc.update("INSERT INTO inviter_restriction VALUES (?,true,1,1,CURRENT_TIMESTAMP)", id);
+        assertThatThrownBy(() -> create(owner, input("TIMO"))).hasMessage("INVITER_RESTRICTED");
+        assertThatThrownBy(() -> create(owner, input("LINKY"))).hasMessage("INVITER_RESTRICTED");
+        var list = service.list(id, 0, 20);
+        assertThat(list.inviterRestricted()).isTrue();
+        assertThat(list.canAddTimo()).isFalse();
+        assertThat(list.items()).hasSize(2).noneMatch(PreRegistrationResponse.Item::canEdit);
+        var revision = applications.findById(app).orElseThrow().getRevision();
+        var edit = new PreRegistrationRequest("ID", first.phoneNumber(), "TIMO", first.platformUserId(), revision);
+        assertThatThrownBy(() -> service.edit(id, app, edit, "test")).hasMessage("INVITER_RESTRICTED");
+        assertThatThrownBy(() -> service.withdraw(id, app, revision, "test")).hasMessage("INVITER_RESTRICTED");
+        assertThatThrownBy(() -> service.editInput(id, app)).hasMessage("PRE_CLOSED");
+        assertThat(claim(first.phoneNumber()).profile().getAccountStatus()).isEqualTo(AccountStatus.ACTIVE);
+        mock(first,true);
+        mock(second,true);
+        coordinator.process(app);
+        coordinator.process(another);
+        assertThat(progress.countVerified(id,"TIMO")).isEqualTo(2);
+        assertThat(service.list(id, 0, 20).items()).allMatch(item -> "COMPLETED".equals(item.status()));
+    }
+
+    @Test void oldInviteLinkCannotRegisterButExistingUsersCanStillSignIn() {
+        var inviter = user();
+        var existing = user();
+        var phone = input("TIMO").phoneNumber();
+        jdbc.update("INSERT INTO inviter_restriction VALUES (?,true,1,1,CURRENT_TIMESTAMP)", inviter.getUserId());
+        for (var number : java.util.List.of(phone, existing.getPhoneNumber())) {
+            codes.save(PhoneVerificationCode.issue(number,"654321","LOGIN",LocalDateTime.now(clock).plusMinutes(10)));
+        }
+        assertThatThrownBy(() -> auth.login(new PhoneLoginRequest(phone,"654321",inviter.getInviteCode(),"ID","id")))
+                .hasMessage("INVITER_RESTRICTED");
+        assertThat(users.findByPhoneNumber(phone)).isEmpty();
+        assertThat(auth.login(new PhoneLoginRequest(existing.getPhoneNumber(),"654321",inviter.getInviteCode(),"ID","id"))
+                .profile().getUserId()).isEqualTo(existing.getUserId());
+    }
+
     @Test void pendingAccountHasNoSessionOrFormalTeamMembership() {
         var inviter=inviter("TIMO");var input=input("TIMO");Long id=create(inviter,input);
         coordinator.process(id);

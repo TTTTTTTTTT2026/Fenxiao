@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
 
 @Service
 public class InviterBindingService {
+    private final InviterAccessService inviterAccess;
     private final com.fenxiao.distribution.service.RegistrationClaimGuard claimGuard;
     private final UserDistributionProfileRepository users;
     private final DistributionRelationRepository relations;
@@ -35,7 +36,8 @@ public class InviterBindingService {
                                 InvitationProgressService progress, PlatformLifecycleService timo,
                                 InviteBindingRegistrationService linky, LinkyAccountBindingRepository linkyBindings,
                                 LinkyVerificationAttemptRepository linkyAttempts, OperationAuditLogRepository audits,
-                                Clock clock, com.fenxiao.distribution.service.RegistrationClaimGuard claimGuard) {
+                                Clock clock, com.fenxiao.distribution.service.RegistrationClaimGuard claimGuard, InviterAccessService inviterAccess) {
+        this.inviterAccess = inviterAccess;
         this.claimGuard = claimGuard;
         this.users = users; this.relations = relations; this.progress = progress; this.timo = timo;
         this.linky = linky; this.linkyBindings = linkyBindings; this.linkyAttempts = linkyAttempts;
@@ -57,6 +59,7 @@ public class InviterBindingService {
             if (user.getAccountStatus() != com.fenxiao.identity.domain.AccountStatus.ACTIVE)
                 throw new ForbiddenException("account is not active");
         }
+        inviterAccess.requireAllowed(inviterId);
         var relation = relations.findByUserIdForBinding(inviteeId)
                 .orElseThrow(() -> new ForbiddenException("direct invitee required"));
         if (!inviterId.equals(relation.getLevel1InviterId()) || relation.getBindSource() != BindSource.INVITE_CODE)

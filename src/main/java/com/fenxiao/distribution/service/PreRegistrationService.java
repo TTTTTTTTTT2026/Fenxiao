@@ -19,6 +19,7 @@ import java.util.*;
 @Service
 @Transactional
 public class PreRegistrationService {
+    private final InviterAccessService inviterAccess;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
     private static final Map<String,String> PREFIXES=Map.of("CN","+86","ID","+62","MX","+52","CO","+57",
             "CL","+56","VE","+58","PE","+51","BR","+55","HK","+852");
@@ -33,7 +34,8 @@ public class PreRegistrationService {
     private final Clock clock;
     public PreRegistrationService(SubordinatePreRegistrationRepository applications, UserDistributionProfileRepository users,
             DistributionBindingService registration, InvitationProgressService progress, RegistrationClaimGuard guard,
-            PreRegistrationExpiryService expiry, OperationAuditLogRepository audits, JdbcTemplate jdbc, Clock clock) {
+            PreRegistrationExpiryService expiry, OperationAuditLogRepository audits, JdbcTemplate jdbc, Clock clock, InviterAccessService inviterAccess) {
+        this.inviterAccess = inviterAccess;
         this.applications=applications; this.users=users; this.registration=registration; this.progress=progress;
         this.guard=guard; this.expiry=expiry; this.audits=audits; this.jdbc=jdbc; this.clock=clock;
     }
@@ -78,6 +80,7 @@ public class PreRegistrationService {
         applications.flush();
     }
     public void withdraw(Long inviterId, Long id, long revision, String ip) {
+        inviterAccess.requireAllowed(inviterId);
         var before=owned(inviterId,id);
         var user=users.findByIdForBinding(before.getUserId()).orElseThrow();
         var app=applications.lockById(id).orElseThrow();
@@ -91,29 +94,31 @@ public class PreRegistrationService {
     public PreRegistrationResponse list(Long inviterId,int page,int size) {
         if(page<0 || size<1 || size>50) throw new IllegalArgumentException("invalid pagination");
         var result=applications.findByInviterIdOrderByIdDesc(inviterId,PageRequest.of(page,size));
-        return new PreRegistrationResponse(result.stream().map(this::item).toList(),page,result.getTotalElements(),result.hasNext(),
-                progress.verified(inviterId,"TIMO"),progress.verified(inviterId,"LINKY"));
+        boolean restricted = inviterAccess.restricted(inviterId);
+        return new PreRegistrationResponse(result.stream().map(app -> item(app, restricted)).toList(),
+                page,result.getTotalElements(),result.hasNext(), !restricted && progress.verified(inviterId,"TIMO"),
+                !restricted && progress.verified(inviterId,"LINKY"), restricted);
     }
     @Transactional(readOnly=true)
-    public PreRegistrationResponse.Item get(Long inviterId,Long id) { return item(owned(inviterId,id)); }
+    public PreRegistrationResponse.Item get(Long inviterId,Long id) { return item(owned(inviterId,id), inviterAccess.restricted(inviterId)); }
     @Transactional(readOnly=true)
     public PreRegistrationRequest editInput(Long inviterId,Long id) {
         var app=owned(inviterId,id);
-        if(!item(app).canEdit()) throw new IllegalStateException("PRE_CLOSED");
+        if(!item(app, inviterAccess.restricted(inviterId)).canEdit()) throw new IllegalStateException("PRE_CLOSED");
         return new PreRegistrationRequest(app.getCountryCode(),app.getPhoneNumber(),app.getPlatformCode(),app.getPlatformUserId(),app.getRevision());
     }
     private SubordinatePreRegistration owned(Long inviterId,Long id) {
         return applications.findById(id).filter(a->a.getInviterId().equals(inviterId))
                 .orElseThrow(()->new ForbiddenException("pre-registration access denied"));
     }
-    private PreRegistrationResponse.Item item(SubordinatePreRegistration app) {
+    private PreRegistrationResponse.Item item(SubordinatePreRegistration app, boolean restricted) {
         var user=users.findById(app.getUserId()).orElseThrow();
         return new PreRegistrationResponse.Item(app.getId(),app.getUserId(),app.getCountryCode(),
                 InvitationProgressService.maskPhone(app.getPhoneNumber()),app.getPlatformCode(),
                 InvitationProgressService.maskAccount(app.getPlatformUserId()),app.getStatus(),app.getReasonCode(),
                 app.getSubmittedAt().toString(),app.getExpiresAt().toString(),
                 app.getLastCheckedAt()==null?null:app.getLastCheckedAt().toString(),app.getAttemptCount(),app.getRevision(),
-                user.getClaimedAt()!=null,app.pending() && LocalDateTime.now(clock).isBefore(app.getExpiresAt())
+                user.getClaimedAt()!=null,!restricted && app.pending() && LocalDateTime.now(clock).isBefore(app.getExpiresAt())
                 && (user.getAccountStatus()==AccountStatus.ACTIVE || user.getAccountStatus()==AccountStatus.PRE_REGISTERED)
                 && !hasBinding(user.getUserId(),app.getPlatformCode()));
     }
@@ -124,6 +129,7 @@ public class PreRegistrationService {
             throw new IllegalStateException("PRE_ACCOUNT_INACTIVE");
     }
     private void requireInviter(Long inviterId,String platform) {
+        inviterAccess.requireAllowed(inviterId);
         var inviter=users.findByIdForBinding(inviterId).orElseThrow();
         if(inviter.getAccountStatus()!=AccountStatus.ACTIVE || !progress.verified(inviterId,platform))
             throw new ForbiddenException("PRE_INVITER_NOT_VERIFIED");

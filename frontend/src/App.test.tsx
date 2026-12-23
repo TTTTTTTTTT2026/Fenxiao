@@ -439,6 +439,7 @@ describe('invite page operation errors', () => {
   it('translates known backend errors into the selected page language', () => {
     expect(localizeInviteOperationError(new Error('phone number is invalid'), 'zh', 'send')).toBe('请输入有效的手机号码。')
     expect(localizeInviteOperationError(new Error('verification code expired'), 'en', 'signIn')).toBe('This verification code has expired. Request a new one.')
+    expect(localizeInviteOperationError(new Error('INVITER_RESTRICTED'), 'zh', 'signIn')).toBe('邀请码无效，请检查后重试。')
     expect(localizeInviteOperationError(new Error('invite code not found'), 'pt', 'signIn')).toBe('O código de convite não é válido. Confira e tente novamente.')
   })
 
