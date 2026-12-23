@@ -71,6 +71,7 @@ import loginHeroZh1600 from './assets/login-hero/login-hero-zh-v1-1600.webp'
 import loginHeroZh800 from './assets/login-hero/login-hero-zh-v1-800.webp'
 import { isAvatarValidationError,prepareAvatarDataUrl } from './avatarUpload'
 import InvitationProgressPanel from './InvitationProgressPanel'
+import { inviterRestrictionNotice, inviterLoadError } from './inviterAccess'
 import ConsumerGradeProgressCard from './ConsumerGradeProgressCard'
 import TimoVerificationResult from './TimoVerificationResult'
 import ConsumerBindingGuide, { TimoEarningsHero } from './ConsumerBindingGuide'
@@ -1286,14 +1287,14 @@ export function localizeInviteOperationError(error: unknown, locale: keyof typeo
   if (rawMessage.includes('verification attempts exceeded')) return copy.codeAttemptsExceeded
   if (rawMessage.includes('verification code invalid')) return copy.codeInvalid
   if (rawMessage.includes('valid invite code is required')) return copy.inviteCodeRequired
-  if (rawMessage.includes('invite code not found')) return copy.inviteCodeNotFound
+  if (rawMessage.includes('invite code not found') || rawMessage.includes('inviter_restricted')) return copy.inviteCodeNotFound
   if (rawMessage.includes('registration requires a +')) return copy.phoneCountryMismatch
   return operation === 'send' ? copy.sendFailed : copy.signInFailed
 }
 
 function InviteCodePage() {
   const [session, setSession] = useState<SessionState | null>(() => loadJsonState<SessionState>(STORAGE_KEY))
-  const [workspace, setWorkspace] = useState<ConsumerWorkspaceResponse | null>(null)
+  const [workspace, setWorkspace] = useState<ConsumerWorkspaceResponse | null | undefined>(null)
   const [locale, setLocale] = useState<keyof typeof externalPageCopyByLocale>(() => loadExternalLocale())
   const [loginMode, setLoginMode] = useState<'phone' | 'password'>(() => typeof window !== 'undefined' && window.location.hash === '#password-login' ? 'password' : 'phone')
   const [loginPassword, setLoginPassword] = useState('')
@@ -1344,7 +1345,7 @@ function InviteCodePage() {
     let active = true
     void getConsumerWorkspace(session.userId, session.accessToken)
       .then((value) => { if (active) setWorkspace(value) })
-      .catch(() => { if (active) setWorkspace(null) })
+      .catch(() => { if (active) setWorkspace(undefined) })
     return () => { active = false }
   }, [session])
 
@@ -1493,7 +1494,7 @@ function InviteCodePage() {
         {session ? <section className="consumer-commercial-heading">
           <p><Diamond weight="fill" aria-hidden="true" /> Bandeira Rewards</p>
           <h1>{copy.inviteTitle}</h1>
-          <span>{copy.inviteSubtitle}</span>
+          <span>{workspace?.inviterRestricted ? inviterRestrictionNotice[locale] : copy.inviteSubtitle}</span>
         </section> : null}
 
         {session && workspace && !workspace.selected ? <ConsumerUnboundGuidance locale={locale} /> : null}
@@ -1502,7 +1503,9 @@ function InviteCodePage() {
         {success ? <div className="consumer-banner is-success"><CheckCircle size={20} weight="fill" /><span>{success}</span></div> : null}
 
         {session ? (
-          <section className="consumer-invite-card">
+          workspace === undefined ? <p role="alert">{inviterLoadError[locale]}</p>
+          : workspace === null ? <section className="consumer-invite-card" aria-busy="true">…</section>
+          : workspace.inviterRestricted ? null : <section className="consumer-invite-card">
             <div className="consumer-invite-card-top"><span>{inviteCopy.inviteBenefit}</span><Diamond weight="fill" aria-hidden="true" /></div>
             <p>{inviteCopy.myInviteCode}</p>
             <strong>{session.inviteCode}</strong>

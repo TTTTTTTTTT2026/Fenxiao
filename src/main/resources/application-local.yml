@@ -17,7 +17,7 @@ spring:
     # Keep their local H2 schema available for every fresh acceptance database.
     init:
       mode: always
-      schema-locations: classpath:schema-local.sql
+      schema-locations: classpath:schema-local.sql,classpath:db/migration/V90__inviter_restriction.sql
 
 server:
   port: ${SERVER_PORT:8080}

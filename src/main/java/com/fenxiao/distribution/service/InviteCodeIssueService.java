@@ -12,6 +12,7 @@ import java.util.Locale;
 @Service
 @Transactional
 public class InviteCodeIssueService {
+    private final InviterAccessService inviterAccess;
 
     private final InviteCodeIssueRecordRepository inviteCodeIssueRecordRepository;
     private final DistributionBindingService distributionBindingService;
@@ -19,7 +20,8 @@ public class InviteCodeIssueService {
 
     public InviteCodeIssueService(InviteCodeIssueRecordRepository inviteCodeIssueRecordRepository,
                                   DistributionBindingService distributionBindingService,
-                                  UserProductOwnershipService userProductOwnershipService) {
+                                  UserProductOwnershipService userProductOwnershipService, InviterAccessService inviterAccess) {
+        this.inviterAccess = inviterAccess;
         this.inviteCodeIssueRecordRepository = inviteCodeIssueRecordRepository;
         this.distributionBindingService = distributionBindingService;
         this.userProductOwnershipService = userProductOwnershipService;
@@ -43,6 +45,7 @@ public class InviteCodeIssueService {
         });
 
         UserDistributionProfile profile = distributionBindingService.ensureRootProfile(userId, "ID", "id");
+        inviterAccess.requireAllowed(userId);
         InviteCodeIssueRecord record = inviteCodeIssueRecordRepository.findByIssuerUserId(userId)
                 .orElseGet(() -> inviteCodeIssueRecordRepository.save(InviteCodeIssueRecord.create(
                         profile.getUserId(),

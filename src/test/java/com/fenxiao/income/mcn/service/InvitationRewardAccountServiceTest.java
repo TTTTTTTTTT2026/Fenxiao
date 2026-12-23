@@ -106,6 +106,24 @@ class InvitationRewardAccountServiceTest {
         assertThat(jdbc.queryForObject("SELECT available_delta FROM invitation_reward_account_ledger WHERE event_type='MCN_REVISION'", BigDecimal.class)).isEqualByComparingTo("-5");
     }
     @Test
+    void existingInviteesStillGenerateCommissionsForRestrictedInviters() {
+        var jdbc = database("restricted_inviter_commission");
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V90__inviter_restriction.sql"))
+                .execute(jdbc.getDataSource());
+        jdbc.update("INSERT INTO inviter_restriction VALUES(2,true,1,1,CURRENT_TIMESTAMP)");
+        var clock = new MutableClock(Instant.parse("2026-09-24T12:00:00Z"));
+        var service = new InvitationRewardAccountService(jdbc, clock, 7, new InvitationCommissionReportProjector(jdbc));
+        jdbc.update("INSERT INTO token_point_conversion_version(id,platform_code,token_unit,points_per_token,rule_status,effective_from) VALUES (1,'TIMO','TIMO_DIAMOND',2,'ACTIVE',?)",
+                Timestamp.from(clock.instant().minusSeconds(60)));
+        candidate(jdbc, "v1", "25.000000", "2.500000");
+        service.reconcile("TIMO", LocalDate.of(2026, 9, 24));
+        assertThat(balance(jdbc, "frozen_points")).isEqualByComparingTo("5");
+        clock.advanceDays(7);
+        assertThat(service.releaseDue()).isOne();
+        assertThat(balance(jdbc, "available_points")).isEqualByComparingTo("5");
+    }
+
+    @Test
     void postsOnlyInvitationShareOfCompanyIncomeAndReconcilesSevenDayFreezeAndRevisions() {
         JdbcTemplate jdbc = database("account_flow");
         MutableClock clock = new MutableClock(Instant.parse("2026-09-24T12:00:00Z"));

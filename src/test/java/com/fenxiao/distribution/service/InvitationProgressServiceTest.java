@@ -28,7 +28,7 @@ class InvitationProgressServiceTest {
         var profiles = mock(UserDistributionProfileRepository.class);
         var linky = mock(LinkyAccountBindingRepository.class);
         var timo = mock(PlatformAccountBindingRepository.class);
-        var service = new InvitationProgressService(relations, profiles, linky, timo, mock(LinkyVerificationAttemptRepository.class));
+        var service = new InvitationProgressService(relations, profiles, linky, timo, mock(LinkyVerificationAttemptRepository.class), mock(InviterAccessService.class));
         var relation = DistributionRelation.createBound(102L, "ID", BindSource.INVITE_CODE, 101L, null, null, false);
         when(relations.findByLevel1InviterIdAndBindSourceOrderByIdDesc(eq(101L), eq(BindSource.INVITE_CODE), any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(List.of(relation)));
@@ -56,7 +56,7 @@ class InvitationProgressServiceTest {
         var timo = mock(PlatformAccountBindingRepository.class);
         when(relations.findByLevel1InviterIdAndBindSourceOrderByIdDesc(eq(101L), eq(BindSource.INVITE_CODE), any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(List.of()));
-        var result = new InvitationProgressService(relations, profiles, linky, timo, mock(LinkyVerificationAttemptRepository.class)).get(101L, "LINKY", 0, 20);
+        var result = new InvitationProgressService(relations, profiles, linky, timo, mock(LinkyVerificationAttemptRepository.class), mock(InviterAccessService.class)).get(101L, "LINKY", 0, 20);
         assertTrue(result.items().isEmpty());
         verifyNoInteractions(profiles, linky, timo);
     }

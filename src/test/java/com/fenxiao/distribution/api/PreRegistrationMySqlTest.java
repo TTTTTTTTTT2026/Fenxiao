@@ -26,6 +26,8 @@ class PreRegistrationMySqlTest {
             Flyway.configure().dataSource(source).target("88").load().migrate();var jdbc=new JdbcTemplate(source);
             jdbc.update("INSERT INTO user_distribution_profile(user_id,country_code,language_code,invite_code,distribution_role,user_status,registered_at,created_at,updated_at) VALUES (1,'ID','id','FIXTURE','NORMAL_USER','NORMAL',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
             assertThat(Flyway.configure().dataSource(source).target("89").load().migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(Flyway.configure().dataSource(source).target("90").load().migrate().migrationsExecuted).isOne();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inviter_restriction", Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT account_status FROM user_distribution_profile WHERE user_id=1",String.class)).isEqualTo("ACTIVE");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM registration_claim_mutex",Integer.class)).isEqualTo(64);
             String insert="INSERT INTO subordinate_pre_registration(inviter_id,user_id,country_code,phone_number,platform_code,platform_user_id,active_phone,active_account,status,reason_code,submitted_at,expires_at,next_check_at,created_at,updated_at) VALUES (1,2,'ID','+62000000000','TIMO','499999001234','+62000000000','TIMO:499999001234','PENDING','WAITING',CURRENT_TIMESTAMP,DATE_ADD(CURRENT_TIMESTAMP,INTERVAL 72 HOUR),CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)";

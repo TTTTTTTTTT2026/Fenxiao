@@ -11,11 +11,13 @@ import java.util.Locale;
 
 @Service
 public class ConsumerWorkspaceService {
+    private final InviterAccessService inviterAccess;
     private final JdbcTemplate jdbc;
     private final UserDistributionProfileRepository users;
     private final UserEarningsReadAccessService grants;
 
-    public ConsumerWorkspaceService(JdbcTemplate jdbc, UserDistributionProfileRepository users, UserEarningsReadAccessService grants) {
+    public ConsumerWorkspaceService(JdbcTemplate jdbc, UserDistributionProfileRepository users, UserEarningsReadAccessService grants, InviterAccessService inviterAccess) {
+        this.inviterAccess = inviterAccess;
         this.jdbc = jdbc;
         this.users = users;
         this.grants = grants;
@@ -39,7 +41,7 @@ public class ConsumerWorkspaceService {
                     int order = a.verifiedAt().compareTo(b.verifiedAt());
                     return order == 0 ? a.code().compareTo(b.code()) : order;
                 }).map(App::code).findFirst().orElse(null);
-        return new Workspace(selected, preferred, apps);
+        return new Workspace(selected, preferred, apps, inviterAccess.restricted(userId));
     }
 
     @Transactional
@@ -98,5 +100,5 @@ public class ConsumerWorkspaceService {
         @com.fasterxml.jackson.annotation.JsonProperty("earningsReadable")
         public boolean earningsReadable() { return verified || earningsAccessGranted; }
     }
-    public record Workspace(String selected, String preferred, List<App> apps) { }
+    public record Workspace(String selected, String preferred, List<App> apps, boolean inviterRestricted) { }
 }
